@@ -352,8 +352,8 @@ func validateApplication(app application.Spec) error {
 	// file names its releases itself, in the repository the application points
 	// at, so `adopt` there would let whoever writes that file name a release after
 	// any unrecorded stack on the swarm and take it over.
-	if app.Adopt && app.Source.Chart == nil {
-		return fmt.Errorf("'%s': adopt needs a chart source: a releaseFile's release names are its repository's choice, not the app set's", app.Name)
+	if app.Adopt && app.Source.Release() == "" {
+		return fmt.Errorf("'%s': adopt needs a chart or compose source: a releaseFile's release names are its repository's choice, not the app set's", app.Name)
 	}
 	if app.SyncPolicy.Interval < 0 || app.SyncPolicy.Timeout < 0 {
 		return fmt.Errorf("'%s': syncPolicy interval and timeout cannot be negative", app.Name)

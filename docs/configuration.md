@@ -194,12 +194,12 @@ What differs from `docker stack deploy`:
 - **No files beside it.** A config or secret with `file:`, and `env_file:`, are
   refused when the application is planned: the file is deployed alone, with
   nothing beside it to read. Create the config or secret on the swarm and declare
-  it `external: true`; set variables under `environment:`. A bind mount must be absolute and listed in
-  [`allow.hostPaths`](#allow-optional).
+  it `external: true`; set variables under `environment:`. A bind mount must be
+  absolute and listed in [`allow.hostPaths`](#allow-optional).
 - **No adoption by default.** A stack already deployed under the release's
-  name by something else is refused rather than written over, as for every
-  source; see [concepts § what a release name may
-  claim](concepts.md#what-a-release-name-may-claim).
+  name by something else — the one `docker stack deploy` or SwarmCD put there —
+  is refused rather than written over, as for every source, unless the
+  application sets [`adopt: true`](#adopt-optional).
 
 | Field | | |
 |---|---|---|
@@ -547,9 +547,9 @@ controller's stack is left standing, with a warning every sweep saying so.
 Takes over, **in place**, a stack that is already running under the release's
 namespace and that this controller has no release record for — one put there
 by `docker stack deploy`, by another GitOps tool, or by hand. Off unless
-written, and only for a `chart` source: a `releaseFile` names its releases
-itself, in the repository rather than the app set, so the app set could not see
-which stacks it was consenting to, and the file is refused.
+written, and only for a `chart` or `compose` source: a `releaseFile` names its
+releases itself, in the repository rather than the app set, so the app set could
+not see which stacks it was consenting to, and the file is refused.
 
 Without it that deploy is [refused](concepts.md#what-a-release-name-may-claim), and the
 remedy is to remove the stack and let the controller install it. For a

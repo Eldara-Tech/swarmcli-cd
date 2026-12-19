@@ -76,9 +76,9 @@ type Spec struct {
 	// is to remove the stack and let the controller install it, which is an
 	// outage for anything stateful.
 	//
-	// Only a chart source may say it, which the config loader enforces: a release
-	// file names its releases in the repository, where the app set cannot see
-	// which stacks it would be consenting to.
+	// Only a chart or compose source may say it, which the config loader
+	// enforces: a release file names its releases in the repository, where the
+	// app set cannot see which stacks it would be consenting to.
 	//
 	// It is consent to one takeover rather than a standing exemption: the first
 	// deploy writes the release record, and from then on the release is the

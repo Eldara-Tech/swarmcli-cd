@@ -225,10 +225,25 @@ func TestAdoptNeedsAChartSource(t *testing.T) {
 	if err == nil {
 		t.Fatal("Parse = nil, want adopt on a releaseFile application refused")
 	}
-	for _, want := range []string{"legacy", "adopt needs a chart source"} {
+	for _, want := range []string{"legacy", "adopt needs a chart or compose source"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not contain %q", err, want)
 		}
+	}
+}
+
+// A compose source names its one release in the app set, as a chart source
+// does, and taking over the stack a SwarmCD-style compose file already runs is
+// what it is for.
+func TestAdoptIsAcceptedOnAComposeSource(t *testing.T) {
+	src := "applications:\n  - name: eldara-confluence\n    adopt: true\n    source:\n      repoURL: https://x/y.git\n" +
+		"      revision: main\n      compose: {path: gitops/devops/eldara-confluence.yaml}\n"
+	f, err := Parse([]byte(src), "applications.yaml")
+	if err != nil {
+		t.Fatalf("Parse = %v, want nil", err)
+	}
+	if !f.Applications[0].Adopt {
+		t.Error("adopt = false, want it kept")
 	}
 }
 
