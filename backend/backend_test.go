@@ -1757,8 +1757,29 @@ func TestAnAdoptingReleaseTakesOverAStackItDidNotInstall(t *testing.T) {
 		t.Errorf("logged %d takeovers, want 1:\n%s", got, logged.String())
 	}
 	if line := logged.String(); !strings.Contains(line, "level=WARN") || !strings.Contains(line, "release=legacy") ||
-		!strings.Contains(line, "services=legacy_controller") {
+		!strings.Contains(line, "writtenOver=legacy_controller") || !strings.Contains(line, `leftRunning=""`) {
 		t.Errorf("log %q does not warn naming the release and the services adopted", line)
+	}
+}
+
+// A takeover writes over only the services the chart declares under the same
+// names. One the chart calls something else is created beside the running one,
+// which keeps running — two copies — and the warning has to say so rather than
+// claim everything was written over in place.
+func TestAnAdoptedServiceTheChartRenamesIsLeftRunningAndSaidSo(t *testing.T) {
+	api := &fakeAPI{existing: []swarm.Service{deployed("s_db", "postgres", "postgres", 1)}}
+	var logged bytes.Buffer
+	b := New(api, Options{Log: slog.New(slog.NewTextHandler(&logged, nil))}).WithAdopt().(*Backend)
+
+	if err := b.ApplyServices(t.Context(), stack("s", cdService{"postgres", spec("postgres")}), ResolveNever); err != nil {
+		t.Fatalf("ApplyServices = %v, want nil", err)
+	}
+	if len(api.created) != 1 || len(api.updated) != 0 {
+		t.Errorf("created %d and updated %d services, want the renamed one created beside the running one",
+			len(api.created), len(api.updated))
+	}
+	if line := logged.String(); !strings.Contains(line, `writtenOver=""`) || !strings.Contains(line, "leftRunning=s_db") {
+		t.Errorf("log %q does not say the running service was left beside the new one", line)
 	}
 }
 

@@ -458,6 +458,17 @@ func TestOnlyAnAdoptingApplicationIsScopedToAdopt(t *testing.T) {
 	}
 }
 
+// A backend that cannot take a stack over is handed on as it is, so it keeps
+// refusing the takeover — the refusal the application would have had without
+// the field — rather than failing the application the way self does.
+func TestAdoptLeavesABackendWithoutTheCapabilityAlone(t *testing.T) {
+	app := spec("edge", true)
+	app.Adopt = true
+	if got := withAdopt(stubBackend{}, app); !reflect.DeepEqual(got, charts.Backend(stubBackend{})) {
+		t.Errorf("withAdopt = %#v, want the backend unchanged", got)
+	}
+}
+
 // An automated application applies, and the status afterwards comes from a
 // fresh plan rather than from an assumption that the apply worked.
 func TestAutomatedApplicationAppliesAndConfirms(t *testing.T) {

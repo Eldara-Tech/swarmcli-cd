@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -151,7 +152,7 @@ func (b *Backend) ApplyServices(ctx context.Context, stack *cdcompose.Stack, res
 	if err != nil {
 		return err
 	}
-	if err := b.rejectForeignNamespace(ctx, stack.Namespace.Name(), existing); err != nil {
+	if err := b.rejectForeignNamespace(ctx, stack, existing); err != nil {
 		return err
 	}
 	// Which of these services is this process. Memoised for the life of the
@@ -292,7 +293,7 @@ func (b *Backend) stackServices(ctx context.Context, namespace string) (map[stri
 // Removing first is an outage, and for a database or a validator an outage is
 // the thing GitOps was meant to avoid. So an application that says `adopt: true`
 // takes the stack over in place: the third case above goes through, with a
-// warning naming what was written over. That is consent the app set gives, not a
+// warning naming what was written over and what was left running beside it. That is consent the app set gives, not a
 // claim a chart makes — the field is the application's, and the app set already
 // grants the docker socket through allow.hostPaths. It is one takeover, not a
 // standing exemption: the deploy it lets through ends with the engine writing the
@@ -315,7 +316,8 @@ func (b *Backend) stackServices(ctx context.Context, namespace string) (map[stri
 // socket. The name is not their word for it either — rejectSelfMismatch has
 // established that this release is the stack this controller runs as, off the
 // controller's own service, before anything reaches here.
-func (b *Backend) rejectForeignNamespace(ctx context.Context, namespace string, existing map[string]swarm.Service) error {
+func (b *Backend) rejectForeignNamespace(ctx context.Context, stack *cdcompose.Stack, existing map[string]swarm.Service) error {
+	namespace := stack.Namespace.Name()
 	if len(existing) == 0 || b.selfRelease {
 		return nil
 	}
@@ -332,9 +334,24 @@ func (b *Backend) rejectForeignNamespace(ctx context.Context, namespace string, 
 	}
 	sort.Strings(names)
 	if b.adopt {
-		b.log.Warn("adopting a stack this controller has no release record for: its services are written over in "+
-			"place, and from this deploy on the release is what an uninstall and a prune act on",
-			"release", namespace, "services", strings.Join(names, ", "))
+		// A running service the release does not declare is not written over: it
+		// keeps running beside whatever the release creates, which for a service
+		// renamed in the chart is a second copy. Said apart from the ones that are,
+		// because only an uninstall of the release ever removes it.
+		var over, left []string
+		for _, name := range names {
+			if slices.ContainsFunc(stack.Services, func(s cdcompose.Service) bool {
+				return stack.Namespace.Scope(s.Name) == name
+			}) {
+				over = append(over, name)
+			} else {
+				left = append(left, name)
+			}
+		}
+		b.log.Warn("adopting a stack this controller has no release record for: the services this deploy declares "+
+			"are written over in place, those it does not keep running beside them, and from this deploy on an "+
+			"uninstall of the release removes both",
+			"release", namespace, "writtenOver", strings.Join(over, ", "), "leftRunning", strings.Join(left, ", "))
 		return nil
 	}
 	return fmt.Errorf("refusing to deploy release '%s': %s already run under its stack namespace and this "+

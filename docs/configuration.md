@@ -497,16 +497,22 @@ controller's stack is left standing, with a warning every sweep saying so.
 Takes over, **in place**, a stack that is already running under the release's
 namespace and that this controller has no release record for — one put there
 by `docker stack deploy`, by another GitOps tool, or by hand. Off unless
-written.
+written, and only for a `chart` source: a `releaseFile` names its releases
+itself, in the repository rather than the app set, so the app set could not see
+which stacks it was consenting to, and the file is refused.
 
 Without it that deploy is [refused](concepts.md#what-a-release-name-may-claim), and the
 remedy is to remove the stack and let the controller install it. For a
 database, a validator or anything else stateful, that removal is an outage.
-With it, the first sync writes the release's services over the running ones,
-and logs once at `warn`, naming the release and the services it adopted.
-Swarm updates a service in place, and stops the old task before starting the
-new one unless the service's `update_config.order` says otherwise, so at no
-point do two copies run.
+With it, the first sync writes each service the chart declares over the
+running service of the same name, and logs at `warn` naming the release, the
+services written over and the services left running — again on every retry
+until a takeover deploy succeeds and the release is recorded. Swarm updates a
+service in place, stopping the old task before starting the new one, so a
+service the chart names as it runs has no second copy — unless the chart's
+`update_config.order` is `start-first`, which is what that asks for. One the
+chart names differently does: the chart's is created beside the running one,
+which keeps running.
 
 It is consent to **one** takeover, not a standing exemption. That first deploy
 ends with the engine writing the release record, and from then on the release
@@ -515,17 +521,28 @@ go. Nothing else is lifted — the controller's own stack, its secrets, and a
 release another application claims are refused exactly as before.
 
 What it costs is the same thing that makes the default refuse: **the release
-becomes the unit an uninstall and a prune act on**. Everything under the
-namespace is the release's from then on — a service still running there that
-the chart does not declare included. So before you commit:
+becomes the unit an uninstall acts on**. Uninstalling it — which is what
+[`--prune`](#prune) does to an application that leaves the set — removes
+everything under the namespace, a service still running there that the chart
+never declared included. `syncPolicy.prune` does not reach that service: it removes only what a stored
+revision of the release declared. So before you commit:
 
 - **Name the release after the stack**, which the default does when the
   application is named after it. A different name is a new stack beside the
   old one, which is the copy-running-twice case this exists to avoid.
-- **Make the chart describe what is running.** Anything it does not express is
-  dropped on the first apply, as for [`self`](#what-the-first-sync-does).
-  `syncPolicy.automated: false` plus `swarmcli-cd app diff` shows what that
-  apply will write before you `app sync` it.
+- **Make the chart describe what is running, under the same service names.**
+  Anything it does not express is dropped on the first apply, as for
+  [`self`](#what-the-first-sync-does). With `syncPolicy.automated: false` the
+  first apply waits for `swarmcli-cd app sync`, but `app diff` cannot compare it
+  with what is running: an adopted release plans as an install, so the diff is
+  the whole manifest as added. Compare against `docker service inspect` of the
+  running services instead.
+- **Bring `file:` secrets and configs in by hand.** A stack deployed with them
+  cannot be adopted as it stands: a secret's `file:` is refused; a config's
+  `file:` must name a file the chart ships, with the live config's content byte
+  for byte or it is refused; and referencing either as `external:` instead
+  needs `allow.secrets` or `allow.configs`, even under the release's own
+  namespace.
 - **Stop the other tool first.** Whatever deployed the stack will keep
   deploying it, and two controllers applying over each other is a fight
   neither reports.

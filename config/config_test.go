@@ -215,6 +215,23 @@ func TestAdoptIsReadAndOffByDefault(t *testing.T) {
 	}
 }
 
+// A release file names its releases itself, in the repository the application
+// points at, so consent given in the app set would cover whatever stack that file
+// chose to name. Only a chart application's release is the app set's to name.
+func TestAdoptNeedsAChartSource(t *testing.T) {
+	src := "applications:\n  - name: legacy\n    adopt: true\n    source:\n      repoURL: https://x/y.git\n" +
+		"      revision: main\n      releaseFile: swarmcli-release.yaml\n"
+	_, err := Parse([]byte(src), "applications.yaml")
+	if err == nil {
+		t.Fatal("Parse = nil, want adopt on a releaseFile application refused")
+	}
+	for _, want := range []string{"legacy", "adopt needs a chart source"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not contain %q", err, want)
+		}
+	}
+}
+
 // A release name is the Swarm stack namespace, so an application that names no
 // release must reach the swarm under the name the operator wrote down — the
 // application's (#139). Anything else is a stack an operator cannot find.

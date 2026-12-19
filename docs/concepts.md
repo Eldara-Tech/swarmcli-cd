@@ -234,12 +234,16 @@ install means sharing that too. That stays the default. An operator brings the
 stack in either by removing it and letting the controller install it, or — when
 removing it is an outage, as it is for a database — by marking the application
 [`adopt: true`](configuration.md#adopt-optional). That is their consent, in the
-app set, to the controller taking the stack over in place. It is safe for two
-reasons. The first deploy writes the release record, so from then on the stack
-is the controller's like any other and the field is moot. And Swarm updates a
-service in place, stopping the old task first by default, so there is no window
-with two copies running. What it costs is the same sharing: from that deploy on,
-an uninstall or a prune of the release acts on everything under the namespace.
+app set, to the controller taking the stack over in place, and only a chart
+application may give it: a release file names its releases in the repository,
+where the app set cannot see which stacks it would be consenting to. It is safe
+for two reasons. The first deploy writes the release record, so from then on the
+stack is the controller's like any other and the field is moot. And Swarm updates
+a service in place, stopping the old task first unless the chart asks for
+`start-first`, so a service the chart names as it runs is never running twice —
+one it names differently is created beside the running one, which stays. What it
+costs is the same sharing: from that deploy on, an uninstall of the release
+removes everything under the namespace, a service it never declared included.
 
 And two applications may not claim one release. A shared release name is a shared
 stack: each application deploys its own manifest over the other's on every
