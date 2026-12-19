@@ -121,6 +121,26 @@ applications:
     # redeploys the release to correct it; with a manual policy it reports and
     # waits for `app sync`. See docs/configuration.md for what is compared.
 
+  # ───────────────────────────────────────────────────────────────────────────
+  # Source type 3 — a plain compose file, deployed as it stands.
+  #
+  # "keycloak" deploys a stack file written for `docker stack deploy`: no chart,
+  # no values. It is not interpolated — a $VAR or ${VAR} is refused, and $$ is a
+  # literal $ — and `{{` is not templating, so a Swarm template such as
+  # hostname: "{{.Service.Name}}" reaches the swarm as written.
+  - name: keycloak
+    source:
+      repoURL: https://github.com/your-org/infra.git
+      revision: main
+      compose:
+        # release: as for a chart — the Swarm stack namespace, defaulting to the
+        # application's name.
+        path: devops/keycloak.yaml         # the compose file, within the repo
+    allow:
+      networks: [traefik-public]           # the external networks the file joins
+    syncPolicy:
+      automated: true
+
   # The controller itself. `self: true` marks the one application that deploys
   # the stack this controller runs as, so upgrading it is a commit like any
   # other. Commented out because it is the highest privilege in this file: every

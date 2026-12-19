@@ -352,6 +352,8 @@ func appGet(ctx context.Context, c *client.Client, out io.Writer, format, app st
 	_, _ = fmt.Fprintf(out, "  Source       %s @ %s\n", view.Spec.Source.RepoURL, view.Spec.Source.Revision)
 	if ch := view.Spec.Source.Chart; ch != nil {
 		_, _ = fmt.Fprintf(out, "  Chart        %s as %s\n", chartRef(*ch), ch.Release)
+	} else if c := view.Spec.Source.Compose; c != nil {
+		_, _ = fmt.Fprintf(out, "  Compose      %s as %s\n", c.Path, c.Release)
 	} else {
 		_, _ = fmt.Fprintf(out, "  Release file %s\n", view.Spec.Source.ReleaseFile)
 	}

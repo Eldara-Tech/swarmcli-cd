@@ -326,6 +326,22 @@ describe('an interrupted rollout', () => {
   })
 })
 
+describe('the source', () => {
+  it('names a compose file and the release it installs', async () => {
+    const view = detail()
+    delete view.spec.source.chart
+    delete view.spec.source.releaseFile
+    view.spec.source.compose = { release: 'keycloak', path: 'devops/keycloak.yaml' }
+    serve(view)
+    render(<App />)
+
+    const value = (await screen.findByText('devops/keycloak.yaml')).closest('dd')
+    expect(value?.textContent).toBe('devops/keycloak.yaml as keycloak')
+    expect(value?.previousElementSibling?.textContent).toBe('Compose')
+    expect(screen.queryByText('Release file')).toBeNull()
+  })
+})
+
 // #367: every commit the overview names opens on the forge that holds it.
 describe('a commit', () => {
   const commits = ['0435e70aaaaa', '2c620cf4aaaa', 'e2bafe8aaaaa', '9f3c1abaaaaa']

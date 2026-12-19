@@ -201,8 +201,8 @@ ever evidence about its own kind.
 A release name *is* the stack namespace, so choosing one is a claim on everything
 already carrying that label — and it is the release name that claims it, never
 the application's. An application named `eldara-zammad` installing a release
-named `zammad` deploys the stack `zammad`. A `chart` application that names no
-release installs one named after itself, which is usually what was meant; a
+named `zammad` deploys the stack `zammad`. A `chart` or `compose` application that
+names no release installs one named after itself, which is usually what was meant; a
 `releaseFile` application installs whatever its file declares, because one
 application there is several releases and cannot be any one of them.
 

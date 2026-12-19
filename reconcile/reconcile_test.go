@@ -2463,6 +2463,22 @@ func TestAReleaseAnotherApplicationDeclaresIsNotPruned(t *testing.T) {
 	}
 }
 
+// A compose source names its release in its spec as a chart source does, so it
+// protects that release before it has ever planned.
+func TestAReleaseAComposeApplicationDeclaresIsNotPruned(t *testing.T) {
+	engine := &fakeEngine{plans: []*charts.Plan{orphaning("zammad"), synced()}}
+	compose := spec("acme", false)
+	compose.Source.Compose = &application.ComposeSource{Release: "zammad", Path: "zammad.yaml"}
+	r := newTest(t, []application.Spec{pruningSpec("edge", true), compose}, engine, nil)
+
+	if err := r.Sync(context.Background(), "edge"); err != nil {
+		t.Fatalf("Sync = %v, want nil", err)
+	}
+	if got := engine.pruned(); len(got) != 0 {
+		t.Errorf("uninstalled %v, want nothing — acme's compose source declares it", got)
+	}
+}
+
 // The other half of what an application declares. A releaseFile source names no
 // release in its spec, so only its plan can say what it holds — which is why
 // both are read, and why an application that has planned protects releases a

@@ -5,12 +5,13 @@
 // PlanApply takes: a release file, a chart source, and the reader it uses for
 // values files.
 //
-// There are two source types and they converge here. A releaseFile application
-// points at a swarmcli-release.yaml the repository already contains. A chart
-// application names one chart, and this package synthesises the release file it
-// would have written — by rendering it and handing it to the engine's own
-// parser, so a synthesised file obeys exactly the rules a committed one does
-// rather than a second implementation of them.
+// There are three source types and they converge here. A releaseFile
+// application points at a swarmcli-release.yaml the repository already contains.
+// A chart application names one chart, and this package synthesises the release
+// file it would have written — by rendering it and handing it to the engine's
+// own parser, so a synthesised file obeys exactly the rules a committed one does
+// rather than a second implementation of them. A compose application is a chart
+// application whose chart is a compose file (composeChart).
 package source
 
 import (
@@ -112,14 +113,21 @@ func (b *Builder) Build(ctx context.Context, app string, spec application.Source
 		return nil, fmt.Errorf("application '%s': %w", app, err)
 	}
 
+	src := charts.NewChartSource(store)
+	if spec.Compose != nil {
+		if src, err = composeChart(app, *spec.Compose, rf.ChartRef(rf.Releases[0])); err != nil {
+			return nil, err
+		}
+	}
+
 	return &Built{
 		ReleaseFile: rf,
-		Charts:      charts.NewChartSource(store),
+		Charts:      src,
 		ReadFile:    valuesReader(ctx, app, co, rf),
 	}, nil
 }
 
-// releaseFile returns the release file for either source type.
+// releaseFile returns the release file for any source type.
 func (b *Builder) releaseFile(app string, spec application.Source, co git.Checkout) (*charts.ReleaseFile, error) {
 	switch {
 	case spec.ReleaseFile != "":
@@ -140,8 +148,18 @@ func (b *Builder) releaseFile(app string, spec application.Source, co git.Checko
 		}
 		return rf, nil
 
+	case spec.Compose != nil:
+		// The release file a local chart at the compose file's path implies,
+		// so the release is named, and its path held to the repository, by the
+		// same rules; composeChart supplies the chart it names.
+		rf, err := synthesise(app, application.ChartSource{Release: spec.Compose.Release, Path: spec.Compose.Path}, co)
+		if err != nil {
+			return nil, fmt.Errorf("application '%s': %w", app, err)
+		}
+		return rf, nil
+
 	default:
-		return nil, fmt.Errorf("application '%s': source names neither a releaseFile nor a chart", app)
+		return nil, fmt.Errorf("application '%s': source names none of releaseFile, chart or compose", app)
 	}
 }
 

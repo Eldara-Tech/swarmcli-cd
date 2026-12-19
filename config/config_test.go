@@ -220,6 +220,46 @@ func TestAnExplicitChartReleaseIsKept(t *testing.T) {
 	}
 }
 
+// A compose source takes the same default, and keeps a release it writes down,
+// because it is the same claim on a stack namespace.
+func TestComposeReleaseDefaultsToTheApplicationName(t *testing.T) {
+	src := "applications:\n  - name: keycloak\n    source:\n      repoURL: https://x/y.git\n" +
+		"      revision: main\n      compose: {path: devops/keycloak.yaml}\n" +
+		"  - name: eldara-confluence\n    source:\n      repoURL: https://x/y.git\n" +
+		"      revision: main\n      compose: {release: confluence, path: devops/confluence.yaml}\n"
+	f, err := Parse([]byte(src), "applications.yaml")
+	if err != nil {
+		t.Fatalf("Parse = %v, want nil", err)
+	}
+	if got := f.Applications[0].Source.Compose.Release; got != "keycloak" {
+		t.Errorf("release = %q, want the application's name", got)
+	}
+	if got := f.Applications[1].Source.Compose.Release; got != "confluence" {
+		t.Errorf("release = %q, want confluence", got)
+	}
+}
+
+// A compose source and a chart source claiming one release share a stack as two
+// charts would, so the claim check sees both kinds.
+func TestAComposeAndAChartMayNotClaimOneRelease(t *testing.T) {
+	const src = `
+applications:
+  - name: eldara-zammad
+    source: {repoURL: https://x/y.git, revision: main, chart: {release: zammad, path: ./c}}
+  - name: zammad
+    source: {repoURL: https://x/z.git, revision: main, compose: {path: zammad.yaml}}
+`
+	_, err := Parse([]byte(src), "applications.yaml")
+	if err == nil {
+		t.Fatal("Parse = nil, want a shared-release error")
+	}
+	for _, want := range []string{"eldara-zammad", "'zammad'", "share one stack"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not mention %s", err, want)
+		}
+	}
+}
+
 // Two applications sharing a release name share a Swarm stack: each deploys over
 // the other every interval, and whichever stops declaring it reads the other's
 // live stack as its own orphan. The error names both, because the file is where
@@ -337,8 +377,14 @@ func TestValidationErrors(t *testing.T) {
 		"colon in name":      {"applications:\n  - name: \"a:b\"\n    source:\n      repoURL: https://x/y.git\n      revision: main\n      releaseFile: r.yaml\n", "invalid name"},
 		"no repoURL":         {"applications:\n  - name: edge\n    source:\n      revision: main\n      releaseFile: r.yaml\n", "repoURL is required"},
 		"no revision":        {"applications:\n  - name: edge\n    source:\n      repoURL: https://x/y.git\n      releaseFile: r.yaml\n", "revision is required"},
-		"no source type":     {base(""), "one of releaseFile or chart"},
-		"both source types":  {base("      releaseFile: r.yaml\n      chart: {release: h, path: ./c}\n"), "both releaseFile and chart"},
+		"no source type":     {base(""), "one of releaseFile, chart or compose"},
+		"both source types":  {base("      releaseFile: r.yaml\n      chart: {release: h, path: ./c}\n"), "more than one of releaseFile, chart and compose (releaseFile, chart)"},
+		"chart and compose":  {base("      chart: {release: h, path: ./c}\n      compose: {path: c.yaml}\n"), "(chart, compose)"},
+		"all source types":   {base("      releaseFile: r.yaml\n      chart: {release: h, path: ./c}\n      compose: {path: c.yaml}\n"), "(releaseFile, chart, compose)"},
+		"no compose path":    {base("      compose: {release: h}\n"), "source.compose.path is required"},
+		"absolute compose":   {base("      compose: {path: /etc/passwd}\n"), "must be relative"},
+		"escaping compose":   {base("      compose: {path: ../../stack.yaml}\n"), "escapes the repository"},
+		"self compose":       {base("      compose: {path: c.yaml}\n    self: true\n"), "self needs a chart source"},
 		"absolute path":      {base("      releaseFile: /etc/passwd\n"), "must be relative"},
 		"escaping path":      {base("      releaseFile: ../../etc/passwd\n"), "escapes the repository"},
 		"no chart source":    {base("      chart: {release: h}\n"), "one of path or ref"},

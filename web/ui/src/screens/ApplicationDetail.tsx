@@ -292,17 +292,24 @@ export function ApplicationOverview() {
                     {spec.source.repoURL} @ {spec.source.revision}
                   </dd>
                 </div>
-                {spec.source.chart === undefined ? (
-                  <div className="spec-item">
-                    <dt className="spec-label">Release file</dt>
-                    <dd className="spec-value font-mono">{spec.source.releaseFile}</dd>
-                  </div>
-                ) : (
+                {spec.source.chart !== undefined ? (
                   <div className="spec-item">
                     <dt className="spec-label">Chart</dt>
                     <dd className="spec-value">
                       {chartRef(spec.source.chart)} as {spec.source.chart.release}
                     </dd>
+                  </div>
+                ) : spec.source.compose !== undefined ? (
+                  <div className="spec-item">
+                    <dt className="spec-label">Compose</dt>
+                    <dd className="spec-value">
+                      <span className="font-mono">{spec.source.compose.path}</span> as {spec.source.compose.release}
+                    </dd>
+                  </div>
+                ) : (
+                  <div className="spec-item">
+                    <dt className="spec-label">Release file</dt>
+                    <dd className="spec-value font-mono">{spec.source.releaseFile}</dd>
                   </div>
                 )}
                 <div className="spec-item">
