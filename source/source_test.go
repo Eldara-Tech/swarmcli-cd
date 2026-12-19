@@ -39,6 +39,17 @@ func tree(t *testing.T, files map[string]string) git.Checkout {
 	return git.Checkout{Dir: dir, Revision: strings.Repeat("a", 40)}
 }
 
+// realPath is p with its symlinks resolved, the way Contained names what it
+// returns; t.TempDir is under /var on macOS, which is a symlink.
+func realPath(t *testing.T, p string) string {
+	t.Helper()
+	r, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
 func builder(t *testing.T) *Builder {
 	t.Helper()
 	return NewBuilder(t.TempDir(), nil)
@@ -88,7 +99,7 @@ releases:
 	}
 	// Values and local chart paths resolve against the release file's own
 	// directory, not the repository root.
-	if want := filepath.Join(co.Dir, "swarm", "prod"); got.ReleaseFile.Dir != want {
+	if want := filepath.Join(realPath(t, co.Dir), "swarm", "prod"); got.ReleaseFile.Dir != want {
 		t.Errorf("Dir = %q, want %q", got.ReleaseFile.Dir, want)
 	}
 	if got.Charts == nil {
@@ -638,6 +649,39 @@ func TestProviderIsToldWhichApplicationTheMaterialBelongsTo(t *testing.T) {
 	}
 	// The path is still the repository's view of it, which is the other half of
 	// what a provider decides on.
+	if got := seen.requests[0].Path; got != "values/plain.yaml" {
+		t.Errorf("Request.Path = %q, want values/plain.yaml", got)
+	}
+}
+
+// A checkout reached through a symlink (a data directory on a symlinked mount,
+// or /tmp on macOS) still hands the provider the path as the repository sees it.
+func TestProviderPathUnderASymlinkedCheckout(t *testing.T) {
+	seen := &recordingProvider{}
+	useProvider(t, seen)
+
+	co := tree(t, map[string]string{
+		"charts/hello/Chart.yaml": "apiVersion: v1\nname: hello\nversion: 0.1.0\n",
+		"values/plain.yaml":       "image: whoami\n",
+	})
+	link := filepath.Join(t.TempDir(), "checkout")
+	if err := os.Symlink(co.Dir, link); err != nil {
+		t.Fatal(err)
+	}
+	co.Dir = link
+
+	got, err := builder(t).Build(context.Background(), "edge", application.Source{
+		Chart: &application.ChartSource{Release: "hello", Path: "charts/hello", Values: []string{"values/plain.yaml"}},
+	}, co)
+	if err != nil {
+		t.Fatalf("Build = %v, want nil", err)
+	}
+	if _, err := got.ReadFile(got.ReleaseFile.ValuesPaths(got.ReleaseFile.Releases[0])[0]); err != nil {
+		t.Fatalf("ReadFile = %v, want nil", err)
+	}
+	if len(seen.requests) != 1 {
+		t.Fatalf("the provider saw %d requests, want 1", len(seen.requests))
+	}
 	if got := seen.requests[0].Path; got != "values/plain.yaml" {
 		t.Errorf("Request.Path = %q, want values/plain.yaml", got)
 	}

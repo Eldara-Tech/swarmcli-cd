@@ -223,6 +223,18 @@ func synthesise(app string, c application.ChartSource, co git.Checkout) (*charts
 func valuesReader(ctx context.Context, app string, co git.Checkout, rf *charts.ReleaseFile) func(string) ([]byte, error) {
 	provider := secrets.Get()
 
+	// resolved below is named by the checkout's real location (Contained
+	// resolves the root), while co.Dir may sit under a symlink; the path the
+	// provider sees is taken against that same real location, or a checkout
+	// under /tmp on macOS would hand it "../../private/tmp/…".
+	root, err := filepath.Abs(co.Dir)
+	if err == nil {
+		root, err = filepath.EvalSymlinks(root)
+	}
+	if err != nil {
+		root = co.Dir
+	}
+
 	return func(path string) ([]byte, error) {
 		resolved, err := containedAbs(rf.Dir, path)
 		if err != nil {
@@ -236,7 +248,11 @@ func valuesReader(ctx context.Context, app string, co git.Checkout, rf *charts.R
 		// The provider is given the path as the repository sees it, so it can
 		// decide by name or extension, and the application it belongs to, so
 		// one holding per-application key material can pick one.
-		relative, err := filepath.Rel(co.Dir, resolved)
+		abs, err := filepath.Abs(resolved)
+		if err != nil {
+			abs = resolved
+		}
+		relative, err := filepath.Rel(root, abs)
 		if err != nil {
 			relative = filepath.Base(resolved)
 		}
