@@ -149,7 +149,13 @@ func TestComposeSourceErrors(t *testing.T) {
 	}{
 		"missing file": {nil, "absent.yaml", "not in the repository at this revision"},
 		"a directory":  {map[string]string{"devops/web.yaml": stackFile}, "devops", "is a directory"},
-		"not YAML":     {map[string]string{"web.yaml": "services: [\n"}, "web.yaml", "web.yaml"},
+		"not YAML":     {map[string]string{"web.yaml": "services: [\n"}, "web.yaml", "web.yaml: yaml:"},
+		"config file": {map[string]string{"web.yaml": "services:\n  web: {image: nginx}\nconfigs:\n  site: {file: ./site.conf}\n"},
+			"web.yaml", "configs.site.file: a compose source is deployed alone, with nothing beside it to read — create the config on the swarm and declare it external: true"},
+		"secret file": {map[string]string{"web.yaml": "services:\n  web: {image: nginx}\nsecrets:\n  pw: {file: ./pw}\n"},
+			"web.yaml", "secrets.pw.file: a compose source is deployed alone, with nothing beside it to read — create the secret"},
+		"env file": {map[string]string{"web.yaml": "services:\n  web: {image: nginx, env_file: [web.env]}\n"},
+			"web.yaml", "services.web.env_file: a compose source is deployed alone"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := buildCompose(t, tc.files, application.ComposeSource{Release: "web", Path: tc.path})
@@ -164,8 +170,8 @@ func TestComposeSourceErrors(t *testing.T) {
 
 	// The release name reaches the engine's parser, as a chart source's does.
 	_, err := buildCompose(t, map[string]string{"web.yaml": stackFile}, application.ComposeSource{Release: "Not A Stack Name", Path: "web.yaml"})
-	if err == nil || !strings.Contains(err.Error(), "'edge'") {
-		t.Errorf("Build = %v, want the engine to reject the release name, naming the application", err)
+	if err == nil || !strings.Contains(err.Error(), "'edge'") || !strings.Contains(err.Error(), "Not A Stack Name") {
+		t.Errorf("Build = %v, want the engine to reject the release name, naming the application and the name", err)
 	}
 }
 

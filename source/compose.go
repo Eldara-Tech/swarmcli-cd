@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/Eldara-Tech/swarmcli/v2/charts"
 	"github.com/docker/cli/cli/compose/loader"
@@ -51,6 +52,9 @@ func composeChart(app string, c application.ComposeSource, path string) (charts.
 	}
 	doc, err := loader.ParseYAML(data)
 	if err == nil {
+		err = refuseFiles(doc)
+	}
+	if err == nil {
 		err = refuseInterpolation(doc, "")
 	}
 	if err != nil {
@@ -69,6 +73,29 @@ type composeSource charts.Chart
 func (s composeSource) Load(string, string) (*charts.Chart, error) {
 	ch := charts.Chart(s)
 	return &ch, nil
+}
+
+// refuseFiles refuses what a compose file reads from beside itself: a config's
+// or secret's file:, and env_file:. The engine refuses them too, but it answers
+// as it would a chart — "reference it as files/…" — and a compose source has no
+// files/ for the reference to name.
+func refuseFiles(doc map[string]any) error {
+	for _, section := range []string{"configs", "secrets"} {
+		entries, _ := doc[section].(map[string]any)
+		for _, name := range slices.Sorted(maps.Keys(entries)) {
+			if entry, _ := entries[name].(map[string]any); entry["file"] != nil {
+				return fmt.Errorf("%s.%s.file: a compose source is deployed alone, with nothing beside it to read — create the %s on the swarm and declare it external: true",
+					section, name, strings.TrimSuffix(section, "s"))
+			}
+		}
+	}
+	services, _ := doc["services"].(map[string]any)
+	for _, name := range slices.Sorted(maps.Keys(services)) {
+		if svc, _ := services[name].(map[string]any); svc["env_file"] != nil {
+			return fmt.Errorf("services.%s.env_file: a compose source is deployed alone, with nothing beside it to read — set the variables under environment:", name)
+		}
+	}
+	return nil
 }
 
 // refuseInterpolation refuses the first value under v that `docker stack deploy`

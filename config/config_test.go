@@ -384,7 +384,7 @@ func TestValidationErrors(t *testing.T) {
 		"no compose path":    {base("      compose: {release: h}\n"), "source.compose.path is required"},
 		"absolute compose":   {base("      compose: {path: /etc/passwd}\n"), "must be relative"},
 		"escaping compose":   {base("      compose: {path: ../../stack.yaml}\n"), "escapes the repository"},
-		"self compose":       {base("      compose: {path: c.yaml}\n    self: true\n"), "self needs a chart source"},
+		"self compose":       {base("      compose: {path: c.yaml}\n    self: true\n"), "not deployed from a compose file"},
 		"absolute path":      {base("      releaseFile: /etc/passwd\n"), "must be relative"},
 		"escaping path":      {base("      releaseFile: ../../etc/passwd\n"), "escapes the repository"},
 		"no chart source":    {base("      chart: {release: h}\n"), "one of path or ref"},

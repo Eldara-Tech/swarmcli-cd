@@ -153,11 +153,10 @@ func (f *File) applyDefaults() {
 		}
 		// A chart or compose source that names no release installs one named
 		// after the application. See ChartSource.Release for why that is the
-		// default; what
-		// matters here is that it is resolved once, before validation, so that
-		// the duplicate check below, the API, the CLI and the synthesised
-		// release file all see the name that will reach the swarm rather than
-		// each deriving it again.
+		// default; what matters here is that it is resolved once, before
+		// validation, so that the duplicate check below, the API, the CLI and
+		// the synthesised release file all see the name that will reach the
+		// swarm rather than each deriving it again.
 		//
 		// An application whose name is empty or malformed is refused by
 		// validateApplication for its name a moment later, which is the error
@@ -295,11 +294,11 @@ func (s *setCheck) add(file string, i int, app application.Spec) error {
 	// after which the one that stops declaring the release reads it as its
 	// own orphan and, with pruneVolumes, takes the data too.
 	//
-	// Only chart and compose sources are visible from here: what a releaseFile declares
-	// is in a repository this has not fetched. The reconciler holds the
-	// other half — it refuses to delete a release another application in the
-	// set declares — but this is the half with an operator present to fix
-	// it, which is where a name collision belongs.
+	// Only chart and compose sources are visible from here: what a
+	// releaseFile declares is in a repository this has not fetched. The
+	// reconciler holds the other half — it refuses to delete a release
+	// another application in the set declares — but this is the half with an
+	// operator present to fix it, which is where a name collision belongs.
 	if release := app.Source.Release(); release != "" {
 		key := strings.ToLower(release)
 		if other, taken := s.claimed[key]; taken {
@@ -397,6 +396,9 @@ func validateApplication(app application.Spec) error {
 func validateSelf(app application.Spec) error {
 	if !app.Self {
 		return nil
+	}
+	if app.Source.Compose != nil {
+		return errors.New("self needs a chart source: the controller's own stack is not deployed from a compose file")
 	}
 	if app.Source.Chart == nil {
 		return errors.New("self needs a chart source: a releaseFile application is several releases and cannot be the single stack this controller runs as")

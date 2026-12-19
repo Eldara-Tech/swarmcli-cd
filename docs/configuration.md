@@ -187,10 +187,14 @@ What differs from `docker stack deploy`:
 - **No interpolation.** `docker stack deploy` fills `$VAR` and `${VAR}` from the
   environment of whoever runs it; here that would be the controller's, an input
   no commit shows. A value that would interpolate is refused when the
-  application is planned, naming the key — write `$$` for a literal `$`.
+  application is planned, naming the key — write `$$` for a literal `$`. For
+  the same reason an `environment:` entry with no value (`- FOO`, `FOO:`,
+  `FOO: ""`) is deployed as written, with no value, rather than taking a
+  variable of that name from anywhere — as it is for a chart.
 - **No files beside it.** A config or secret with `file:`, and `env_file:`, are
-  refused: there is no chart directory for them to come from. Declare them
-  `external: true` and create them on the swarm. A bind mount must be absolute and listed in
+  refused when the application is planned: the file is deployed alone, with
+  nothing beside it to read. Create the config or secret on the swarm and declare
+  it `external: true`; set variables under `environment:`. A bind mount must be absolute and listed in
   [`allow.hostPaths`](#allow-optional).
 - **No adoption by default.** A stack already deployed under the release's
   name by something else is refused rather than written over, as for every
@@ -430,7 +434,8 @@ Three rules the file is held to, and one it is not:
 
 - **At most one application**, because this controller runs as one stack.
 - **A chart source**, not a `releaseFile`: a release file is several releases
-  and cannot be the single stack the controller runs as.
+  and cannot be the single stack the controller runs as. Nor a `compose`
+  source: the controller's own stack is deployed from its chart.
 - **`driftDetection: live`**, defaulted for you and refused if you write
   `manifest`. Without the running-spec comparison a self-update the swarm rolled
   back is invisible — the release record already names the revision that failed,
