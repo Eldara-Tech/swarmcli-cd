@@ -1729,6 +1729,85 @@ func TestAnOrdinaryReleaseStillCannotAdoptAStackItDidNotInstall(t *testing.T) {
 	if len(api.updated) > 0 {
 		t.Errorf("updated %d services, want nothing written", len(api.updated))
 	}
+	if !strings.Contains(err.Error(), "adopt: true") {
+		t.Errorf("error %q does not offer the in-place takeover", err)
+	}
+}
+
+// Unless its application says `adopt: true`. Removing the stack first is the
+// other remedy and an outage, so the consent in the app set takes it over in
+// place, through the whole deploy and not only the service write, and says so
+// once, naming what it wrote over.
+func TestAnAdoptingReleaseTakesOverAStackItDidNotInstall(t *testing.T) {
+	api := &fakeAPI{existing: []swarm.Service{{ID: "svc", Spec: swarm.ServiceSpec{Annotations: swarm.Annotations{
+		Name:   "legacy_controller",
+		Labels: map[string]string{convert.LabelNamespace: "legacy"},
+	}}}}}
+	var logged bytes.Buffer
+	b := New(api, Options{Log: slog.New(slog.NewTextHandler(&logged, nil))}).WithAdopt()
+
+	if err := b.DeployStack(t.Context(), charts.DeployRequest{Name: "legacy", Manifest: trivialStack, Resolve: ResolveNever}); err != nil {
+		t.Fatalf("DeployStack = %v, want the running stack adopted", err)
+	}
+	if len(api.updated) != 1 || api.updated[0].spec.Name != "legacy_controller" || len(api.created) != 0 {
+		t.Errorf("updated %d and created %d services, want the running one written over in place",
+			len(api.updated), len(api.created))
+	}
+	if got := strings.Count(logged.String(), "adopting a stack"); got != 1 {
+		t.Errorf("logged %d takeovers, want 1:\n%s", got, logged.String())
+	}
+	if line := logged.String(); !strings.Contains(line, "level=WARN") || !strings.Contains(line, "release=legacy") ||
+		!strings.Contains(line, "writtenOver=legacy_controller") || !strings.Contains(line, `leftRunning=""`) {
+		t.Errorf("log %q does not warn naming the release and the services adopted", line)
+	}
+}
+
+// A takeover writes over only the services the chart declares under the same
+// names. One the chart calls something else is created beside the running one,
+// which keeps running — two copies — and the warning has to say so rather than
+// claim everything was written over in place.
+func TestAnAdoptedServiceTheChartRenamesIsLeftRunningAndSaidSo(t *testing.T) {
+	api := &fakeAPI{existing: []swarm.Service{deployed("s_db", "postgres", "postgres", 1)}}
+	var logged bytes.Buffer
+	b := New(api, Options{Log: slog.New(slog.NewTextHandler(&logged, nil))}).WithAdopt().(*Backend)
+
+	if err := b.ApplyServices(t.Context(), stack("s", cdService{"postgres", spec("postgres")}), ResolveNever); err != nil {
+		t.Fatalf("ApplyServices = %v, want nil", err)
+	}
+	if len(api.created) != 1 || len(api.updated) != 0 {
+		t.Errorf("created %d and updated %d services, want the renamed one created beside the running one",
+			len(api.created), len(api.updated))
+	}
+	if line := logged.String(); !strings.Contains(line, `writtenOver=""`) || !strings.Contains(line, "leftRunning=s_db") {
+		t.Errorf("log %q does not say the running service was left beside the new one", line)
+	}
+}
+
+// One takeover, not a standing exemption: once the engine has recorded the
+// release the stack is the controller's like any other, and nothing is adopted.
+func TestAdoptIsMootOnceTheReleaseIsRecorded(t *testing.T) {
+	api := installed(&fakeAPI{existing: []swarm.Service{deployed("s_web", "nginx", "nginx", 1)}}, "s")
+	var logged bytes.Buffer
+	b := New(api, Options{Log: slog.New(slog.NewTextHandler(&logged, nil))}).WithAdopt().(*Backend)
+
+	if err := b.ApplyServices(t.Context(), stack("s", cdService{"web", spec("nginx")}), ResolveNever); err != nil {
+		t.Fatalf("ApplyServices = %v, want nil", err)
+	}
+	if strings.Contains(logged.String(), "adopting") {
+		t.Errorf("a recorded release was reported adopted: %s", logged.String())
+	}
+}
+
+// The backend is built once per swarm and shared by every application, so the
+// consent is the copy's and never the shared one's.
+func TestWithAdoptLeavesTheSharedBackendRefusing(t *testing.T) {
+	api := &fakeAPI{existing: []swarm.Service{deployed("s_web", "nginx", "nginx", 1)}}
+	shared := testBackend(t, api, nil)
+	_ = shared.WithAdopt()
+
+	if err := shared.ApplyServices(t.Context(), stack("s", cdService{"web", spec("nginx")}), ResolveNever); err == nil {
+		t.Fatal("ApplyServices = nil, want the shared backend still refusing a stack it did not install")
+	}
 }
 
 // Deploying onto the controller's own services is what upgrading it is;

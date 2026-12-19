@@ -345,6 +345,13 @@ func validateApplication(app application.Spec) error {
 	if err := validateSelf(app); err != nil {
 		return fmt.Errorf("'%s': %w", app.Name, err)
 	}
+	// A takeover is consent the app set gives to a stack it can name. A release
+	// file names its releases itself, in the repository the application points
+	// at, so `adopt` there would let whoever writes that file name a release after
+	// any unrecorded stack on the swarm and take it over.
+	if app.Adopt && app.Source.Chart == nil {
+		return fmt.Errorf("'%s': adopt needs a chart source: a releaseFile's release names are its repository's choice, not the app set's", app.Name)
+	}
 	if app.SyncPolicy.Interval < 0 || app.SyncPolicy.Timeout < 0 {
 		return fmt.Errorf("'%s': syncPolicy interval and timeout cannot be negative", app.Name)
 	}

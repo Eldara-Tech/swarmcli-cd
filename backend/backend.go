@@ -70,6 +70,7 @@ var (
 	_ capability.NodeRoster          = (*Backend)(nil)
 	_ capability.ServiceLogReader    = (*Backend)(nil)
 	_ capability.AllowAuditor        = (*Backend)(nil)
+	_ capability.Adopt               = (*Backend)(nil)
 )
 
 // WithRegistryAuth returns a copy of the backend that authenticates its image
@@ -144,6 +145,17 @@ func (b *Backend) WithSelfRelease(hold capability.DeferSelf) charts.Backend {
 	}
 	c := *b
 	c.selfRelease, c.holdSelf = true, hold
+	return &c
+}
+
+// WithAdopt returns a copy of the backend that takes over, rather than refuses, a
+// stack running under the release's namespace that has no release record — see
+// rejectForeignNamespace. A copy for the reason WithSelfRelease returns one: the
+// backend is shared by every application on the swarm, and only the one that
+// asked may write over services it did not install.
+func (b *Backend) WithAdopt() charts.Backend {
+	c := *b
+	c.adopt = true
 	return &c
 }
 

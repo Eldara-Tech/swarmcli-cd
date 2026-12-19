@@ -227,11 +227,23 @@ delete itself.
 And a release may not deploy into a namespace whose services this controller has
 no release record for. Those services were put there by something else — a
 `docker stack deploy`, another tool, a shell — and the namespace label they carry
-says where they live, not who deployed them. An existing stack is brought under
-GitOps by removing it and letting the controller install it, not by naming a
-release after it: the release is also the unit an uninstall and a prune act on,
-so sharing a namespace with a stack the controller did not install means sharing
-that too.
+says where they live, not who deployed them. Naming a release after an existing
+stack does not bring it under GitOps: the release is also the unit an uninstall
+and a prune act on, so sharing a namespace with a stack the controller did not
+install means sharing that too. That stays the default. An operator brings the
+stack in either by removing it and letting the controller install it, or — when
+removing it is an outage, as it is for a database — by marking the application
+[`adopt: true`](configuration.md#adopt-optional). That is their consent, in the
+app set, to the controller taking the stack over in place, and only a chart
+application may give it: a release file names its releases in the repository,
+where the app set cannot see which stacks it would be consenting to. It is safe
+for two reasons. The first deploy writes the release record, so from then on the
+stack is the controller's like any other and the field is moot. And Swarm updates
+a service in place, stopping the old task first unless the chart asks for
+`start-first`, so a service the chart names as it runs is never running twice —
+one it names differently is created beside the running one, which stays. What it
+costs is the same sharing: from that deploy on, an uninstall of the release
+removes everything under the namespace, a service it never declared included.
 
 And two applications may not claim one release. A shared release name is a shared
 stack: each application deploys its own manifest over the other's on every
