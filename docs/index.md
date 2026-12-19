@@ -31,7 +31,7 @@ it is and why; the pages here are how to use it.
 ## Examples
 
 - **[`../examples/applications.yaml`](../examples/applications.yaml)** — a
-  commented applications file showing both source types.
+  commented applications file showing every source type.
 - **[`../examples/quickstart-repo/`](../examples/quickstart-repo/)** — a minimal,
   ready-to-push repository the getting-started guide deploys.
 - **[`../examples/appset-repo/`](../examples/appset-repo/)** — the app-set-in-git

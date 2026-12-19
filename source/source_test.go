@@ -211,7 +211,7 @@ func TestBuildErrors(t *testing.T) {
 		},
 		"no source type": {
 			application.Source{},
-			"neither a releaseFile nor a chart",
+			"none of releaseFile, chart or compose",
 		},
 		"absolute release file": {
 			application.Source{ReleaseFile: "/etc/passwd"},

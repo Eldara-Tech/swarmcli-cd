@@ -82,13 +82,21 @@ export interface Spec {
   driftDetection: DriftDetection
 }
 
-/** Exactly one of releaseFile and chart is set, and which one is the source type. */
+/** Exactly one of releaseFile, chart and compose is set, and which one is the source type. */
 export interface Source {
   repoURL: string
   /** A branch, tag or SHA as written, not the resolved commit. That is `status.sync.revision`. */
   revision: string
   releaseFile?: string
   chart?: ChartSource
+  compose?: ComposeSource
+}
+
+/** A plain compose file, deployed as it stands. */
+export interface ComposeSource {
+  /** Always present, defaulted exactly as ChartSource.release is. */
+  release: string
+  path: string
 }
 
 export interface ChartSource {

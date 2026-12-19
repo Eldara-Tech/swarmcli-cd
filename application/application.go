@@ -76,9 +76,9 @@ type Spec struct {
 	// is to remove the stack and let the controller install it, which is an
 	// outage for anything stateful.
 	//
-	// Only a chart source may say it, which the config loader enforces: a release
-	// file names its releases in the repository, where the app set cannot see
-	// which stacks it would be consenting to.
+	// Only a chart or compose source may say it, which the config loader
+	// enforces: a release file names its releases in the repository, where the
+	// app set cannot see which stacks it would be consenting to.
 	//
 	// It is consent to one takeover rather than a standing exemption: the first
 	// deploy writes the release record, and from then on the release is the
@@ -98,15 +98,47 @@ type Spec struct {
 	DriftDetection DriftDetection `json:"driftDetection" yaml:"driftDetection"`
 }
 
-// Source locates the desired state in git. Exactly one of ReleaseFile and
-// Chart is set, and which one is present is the source type — a separate
+// Source locates the desired state in git. Exactly one of ReleaseFile, Chart
+// and Compose is set, and which one is present is the source type — a separate
 // discriminator field would be a second thing to keep consistent with it.
 type Source struct {
 	RepoURL  string `json:"repoURL" yaml:"repoURL"`
 	Revision string `json:"revision" yaml:"revision"` // branch, tag or SHA, as written
 
-	ReleaseFile string       `json:"releaseFile,omitempty" yaml:"releaseFile,omitempty"` // path within the repo
-	Chart       *ChartSource `json:"chart,omitempty" yaml:"chart,omitempty"`
+	ReleaseFile string         `json:"releaseFile,omitempty" yaml:"releaseFile,omitempty"` // path within the repo
+	Chart       *ChartSource   `json:"chart,omitempty" yaml:"chart,omitempty"`
+	Compose     *ComposeSource `json:"compose,omitempty" yaml:"compose,omitempty"`
+}
+
+// Release is the one release a chart or compose source installs, and "" for a
+// releaseFile source, whose releases are in a file this has not read.
+func (s Source) Release() string {
+	switch {
+	case s.Chart != nil:
+		return s.Chart.Release
+	case s.Compose != nil:
+		return s.Compose.Release
+	}
+	return ""
+}
+
+// ComposeSource is a plain compose file — what `docker stack deploy -c` takes —
+// deployed as it stands. It is the source a stack written for that command, or
+// for a controller that runs it, arrives with: no chart, no values, no
+// templating. Package source wraps the file as a chart whose one template prints
+// it unchanged, so it is planned, recorded, diffed and pruned exactly as a chart
+// release is.
+//
+// It is not interpolated. `docker stack deploy` fills $VAR and ${VAR} from the
+// environment of whoever runs it; here that would be the controller's, an input
+// no commit shows, so a value that would interpolate is refused and `$$` is the
+// way to write a literal `$`.
+type ComposeSource struct {
+	// Release is the release name, and so the Swarm stack namespace, exactly
+	// as ChartSource.Release is — including its default, the application's
+	// name, which the config loader resolves.
+	Release string `json:"release" yaml:"release"`
+	Path    string `json:"path" yaml:"path"` // the compose file within the repo
 }
 
 // ChartSource is the "one application, one chart" case that does not deserve a

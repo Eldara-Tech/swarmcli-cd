@@ -544,3 +544,20 @@ func TestTheWholeNodeIsAnEntryLikeAnyOther(t *testing.T) {
 		}
 	}
 }
+
+// Release is what a source's spec says it installs: the one release of a chart
+// or compose source, and nothing for a releaseFile, whose releases are in a file.
+func TestSourceRelease(t *testing.T) {
+	for name, tc := range map[string]struct {
+		src  Source
+		want string
+	}{
+		"chart":       {Source{Chart: &ChartSource{Release: "web"}}, "web"},
+		"compose":     {Source{Compose: &ComposeSource{Release: "keycloak"}}, "keycloak"},
+		"releaseFile": {Source{ReleaseFile: "swarmcli-release.yaml"}, ""},
+	} {
+		if got := tc.src.Release(); got != tc.want {
+			t.Errorf("%s: Release() = %q, want %q", name, got, tc.want)
+		}
+	}
+}

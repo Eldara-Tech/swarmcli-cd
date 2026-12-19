@@ -27,7 +27,7 @@ the same parse and the same rules the controller applies before it will swap a
 new set in.
 
 It reads the file or the directory and nothing else. A set that validates can
-still fail to deploy — whether a releaseFile or chart path exists in its
+still fail to deploy — whether a releaseFile, chart or compose path exists in its
 repository, whether a destination names a swarm this controller knows, and
 whether a registryAuth secret is mounted are all answered at reconcile time,
 against things this command cannot see.

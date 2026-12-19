@@ -1294,3 +1294,23 @@ func TestAppGetIsSilentAboutSelfOnAnOrdinaryApplication(t *testing.T) {
 		t.Errorf("stdout = %q, want no self row on an ordinary application", stdout)
 	}
 }
+
+// A compose application names its file and the release it installs, as a chart
+// application names its chart.
+func TestAppGetNamesAComposeSource(t *testing.T) {
+	view := syncedView()
+	view.Spec.Source.ReleaseFile = ""
+	view.Spec.Source.Compose = &application.ComposeSource{Release: "keycloak", Path: "devops/keycloak.yaml"}
+	server := start(t, &stubReconciler{view: view})
+
+	code, stdout, stderr := cli(t, server, "app", "get", "edge")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0 (stderr: %s)", code, stderr)
+	}
+	if !strings.Contains(stdout, "Compose      devops/keycloak.yaml as keycloak") {
+		t.Errorf("stdout = %q, want the compose file and its release", stdout)
+	}
+	if strings.Contains(stdout, "Release file") {
+		t.Errorf("stdout = %q, want no release-file row for a compose source", stdout)
+	}
+}

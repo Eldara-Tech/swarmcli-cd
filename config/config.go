@@ -151,12 +151,12 @@ func (f *File) applyDefaults() {
 				app.DriftDetection = application.DriftLive
 			}
 		}
-		// A chart source that names no release installs one named after the
-		// application. See ChartSource.Release for why that is the default; what
-		// matters here is that it is resolved once, before validation, so that
-		// the duplicate check below, the API, the CLI and the synthesised
-		// release file all see the name that will reach the swarm rather than
-		// each deriving it again.
+		// A chart or compose source that names no release installs one named
+		// after the application. See ChartSource.Release for why that is the
+		// default; what matters here is that it is resolved once, before
+		// validation, so that the duplicate check below, the API, the CLI and
+		// the synthesised release file all see the name that will reach the
+		// swarm rather than each deriving it again.
 		//
 		// An application whose name is empty or malformed is refused by
 		// validateApplication for its name a moment later, which is the error
@@ -165,6 +165,9 @@ func (f *File) applyDefaults() {
 		// application name is held to is a subset of the engine's release-name
 		// charset.
 		if c := app.Source.Chart; c != nil && c.Release == "" {
+			c.Release = app.Name
+		}
+		if c := app.Source.Compose; c != nil && c.Release == "" {
 			c.Release = app.Name
 		}
 	}
@@ -291,20 +294,20 @@ func (s *setCheck) add(file string, i int, app application.Spec) error {
 	// after which the one that stops declaring the release reads it as its
 	// own orphan and, with pruneVolumes, takes the data too.
 	//
-	// Only chart sources are visible from here: what a releaseFile declares
-	// is in a repository this has not fetched. The reconciler holds the
-	// other half — it refuses to delete a release another application in the
-	// set declares — but this is the half with an operator present to fix
-	// it, which is where a name collision belongs.
-	if c := app.Source.Chart; c != nil {
-		key := strings.ToLower(c.Release)
+	// Only chart and compose sources are visible from here: what a
+	// releaseFile declares is in a repository this has not fetched. The
+	// reconciler holds the other half — it refuses to delete a release
+	// another application in the set declares — but this is the half with an
+	// operator present to fix it, which is where a name collision belongs.
+	if release := app.Source.Release(); release != "" {
+		key := strings.ToLower(release)
 		if other, taken := s.claimed[key]; taken {
-			if other.release != c.Release {
-				return fmt.Errorf("%s: '%s'%s and '%s' declare the releases '%s' and '%s', which differ only in case, and Swarm compares the names a stack creates without regard to case, so they would collide on their release records and wherever the names they scope match", at, other.app, inFile(other.file), app.Name, other.release, c.Release)
+			if other.release != release {
+				return fmt.Errorf("%s: '%s'%s and '%s' declare the releases '%s' and '%s', which differ only in case, and Swarm compares the names a stack creates without regard to case, so they would collide on their release records and wherever the names they scope match", at, other.app, inFile(other.file), app.Name, other.release, release)
 			}
-			return fmt.Errorf("%s: '%s'%s and '%s' both declare the release '%s', and a release name is the Swarm stack namespace, so they would share one stack", at, other.app, inFile(other.file), app.Name, c.Release)
+			return fmt.Errorf("%s: '%s'%s and '%s' both declare the release '%s', and a release name is the Swarm stack namespace, so they would share one stack", at, other.app, inFile(other.file), app.Name, release)
 		}
-		s.claimed[key] = claim{app: app.Name, release: c.Release, file: file}
+		s.claimed[key] = claim{app: app.Name, release: release, file: file}
 	}
 	return nil
 }
@@ -349,8 +352,8 @@ func validateApplication(app application.Spec) error {
 	// file names its releases itself, in the repository the application points
 	// at, so `adopt` there would let whoever writes that file name a release after
 	// any unrecorded stack on the swarm and take it over.
-	if app.Adopt && app.Source.Chart == nil {
-		return fmt.Errorf("'%s': adopt needs a chart source: a releaseFile's release names are its repository's choice, not the app set's", app.Name)
+	if app.Adopt && app.Source.Release() == "" {
+		return fmt.Errorf("'%s': adopt needs a chart or compose source: a releaseFile's release names are its repository's choice, not the app set's", app.Name)
 	}
 	if app.SyncPolicy.Interval < 0 || app.SyncPolicy.Timeout < 0 {
 		return fmt.Errorf("'%s': syncPolicy interval and timeout cannot be negative", app.Name)
@@ -400,6 +403,9 @@ func validateApplication(app application.Spec) error {
 func validateSelf(app application.Spec) error {
 	if !app.Self {
 		return nil
+	}
+	if app.Source.Compose != nil {
+		return errors.New("self needs a chart source: the controller's own stack is not deployed from a compose file")
 	}
 	if app.Source.Chart == nil {
 		return errors.New("self needs a chart source: a releaseFile application is several releases and cannot be the single stack this controller runs as")
@@ -468,15 +474,27 @@ func validateSource(src application.Source) error {
 		return errors.New("source.revision is required: an unpinned source would deploy whatever the default branch happens to be")
 	}
 
+	var set []string
+	if src.ReleaseFile != "" {
+		set = append(set, "releaseFile")
+	}
+	if src.Chart != nil {
+		set = append(set, "chart")
+	}
+	if src.Compose != nil {
+		set = append(set, "compose")
+	}
 	switch {
-	case src.ReleaseFile != "" && src.Chart != nil:
-		return errors.New("source has both releaseFile and chart, so which source type is meant is ambiguous")
+	case len(set) > 1:
+		return fmt.Errorf("source sets more than one of releaseFile, chart and compose (%s), so which source type is meant is ambiguous", strings.Join(set, ", "))
 	case src.ReleaseFile != "":
 		return repoPath("source.releaseFile", src.ReleaseFile)
 	case src.Chart != nil:
 		return validateChart(*src.Chart)
+	case src.Compose != nil:
+		return repoPath("source.compose.path", src.Compose.Path)
 	default:
-		return errors.New("source needs one of releaseFile or chart")
+		return errors.New("source needs one of releaseFile, chart or compose")
 	}
 }
 

@@ -63,14 +63,16 @@ Where the desired state lives in git.
 | `repoURL` | required | the git repository to clone (`https://…`, or any URL go-git accepts) |
 | `revision` | required | branch, tag or SHA — **pin it**; an unpinned source would deploy whatever the default branch happens to point at |
 
-Then **exactly one** of two source types. Which field is present *is* the source
+Then **exactly one** of three source types. Which field is present *is* the source
 type — a separate discriminator would be a second thing to keep consistent.
 
 **Which one?** The practical difference is where a version bump lives. A
 `releaseFile` keeps the pinned chart versions in a `swarmcli-release.yaml`
 committed to your repo, so bumping one is an ordinary git commit in *that* repo
 — the controller fetches it on the next reconcile (Renovate can even open the
-PR). A `chart` source keeps the version here in `applications.yaml`.
+PR). A `chart` source keeps the version here in `applications.yaml`. A
+[`compose`](#sourcecompose--a-plain-compose-file) source has no version at all:
+it is a stack file written for `docker stack deploy`, deployed as it stands.
 
 How much that costs depends on where your app set lives. Mounted as a Docker
 config it is the awkward option: the config is immutable, so bumping the version
@@ -157,7 +159,54 @@ claim](concepts.md#what-a-release-name-may-claim).
 | `values` | optional | values files, as paths within the repo |
 | `repositories` | with `ref` | `name` + `url` for each chart repository the ref resolves against; the URL must be `https://` |
 
-**Path safety.** `releaseFile`, `chart.path` and every `values` entry must be
+#### `source.compose` — a plain compose file
+
+A compose file in the repository — what `docker stack deploy -c` takes — with no
+chart around it. It is the source a stack arrives with from `docker stack
+deploy`, or from a controller that runs it.
+
+```yaml
+source:
+  repoURL: https://github.com/your-org/infra.git
+  revision: main
+  compose:
+    release: keycloak             # the release name; omit for the application's name
+    path: devops/keycloak.yaml    # the compose file, within the repo
+```
+
+The controller wraps the file as a chart whose one template prints it
+unchanged, so it is planned, recorded, diffed, pruned and rolled back exactly as
+a chart release is, and `allow` governs what it may reach. Unchanged means
+`{{` is not templating: a Swarm template such as `hostname:
+"{{.Service.Name}}"` reaches the swarm as written. Anchors and merge keys
+(`<<: *defaults`) resolve as `docker stack deploy` resolves them, the obsolete
+`version:` key is dropped, and `$$` is a literal `$`.
+
+What differs from `docker stack deploy`:
+
+- **No interpolation.** `docker stack deploy` fills `$VAR` and `${VAR}` from the
+  environment of whoever runs it; here that would be the controller's, an input
+  no commit shows. A value that would interpolate is refused when the
+  application is planned, naming the key — write `$$` for a literal `$`. For
+  the same reason an `environment:` entry with no value (`- FOO`, `FOO:`,
+  `FOO: ""`) is deployed as written, with no value, rather than taking a
+  variable of that name from anywhere — as it is for a chart.
+- **No files beside it.** A config or secret with `file:`, and `env_file:`, are
+  refused when the application is planned: the file is deployed alone, with
+  nothing beside it to read. Create the config or secret on the swarm and declare
+  it `external: true`; set variables under `environment:`. A bind mount must be
+  absolute and listed in [`allow.hostPaths`](#allow-optional).
+- **No adoption by default.** A stack already deployed under the release's
+  name by something else — the one `docker stack deploy` or SwarmCD put there —
+  is refused rather than written over, as for every source, unless the
+  application sets [`adopt: true`](#adopt-optional).
+
+| Field | | |
+|---|---|---|
+| `release` | optional | the release name, and the Swarm stack name; defaults to the application's `name` |
+| `path` | required | the compose file within the repo |
+
+**Path safety.** `releaseFile`, `chart.path`, `compose.path` and every `values` entry must be
 relative and stay inside the checkout: an absolute path, or one that escapes with
 `../`, is rejected at load. A path that resolves outside the repository through a
 symlink is refused again at render time — repository content is not trusted the
@@ -385,7 +434,8 @@ Three rules the file is held to, and one it is not:
 
 - **At most one application**, because this controller runs as one stack.
 - **A chart source**, not a `releaseFile`: a release file is several releases
-  and cannot be the single stack the controller runs as.
+  and cannot be the single stack the controller runs as. Nor a `compose`
+  source: the controller's own stack is deployed from its chart.
 - **`driftDetection: live`**, defaulted for you and refused if you write
   `manifest`. Without the running-spec comparison a self-update the swarm rolled
   back is invisible — the release record already names the revision that failed,
@@ -497,9 +547,9 @@ controller's stack is left standing, with a warning every sweep saying so.
 Takes over, **in place**, a stack that is already running under the release's
 namespace and that this controller has no release record for — one put there
 by `docker stack deploy`, by another GitOps tool, or by hand. Off unless
-written, and only for a `chart` source: a `releaseFile` names its releases
-itself, in the repository rather than the app set, so the app set could not see
-which stacks it was consenting to, and the file is refused.
+written, and only for a `chart` or `compose` source: a `releaseFile` names its
+releases itself, in the repository rather than the app set, so the app set could
+not see which stacks it was consenting to, and the file is refused.
 
 Without it that deploy is [refused](concepts.md#what-a-release-name-may-claim), and the
 remedy is to remove the stack and let the controller install it. For a
@@ -1154,7 +1204,7 @@ docker run --rm -v "$PWD:/w" eldaratech/swarmcli-cd:latest validate --file /w/ap
 ```
 
 It reads the file or the directory and nothing else. A set that validates can
-still fail to deploy: whether a `releaseFile` or chart path exists in its
+still fail to deploy: whether a `releaseFile`, chart or compose path exists in its
 repository, whether a `destination` names a swarm this controller knows, and
 whether a `registryAuth` secret is mounted are all answered at reconcile time,
 against things this command cannot see.

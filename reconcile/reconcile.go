@@ -3065,18 +3065,18 @@ func (r *Reconciler) pruneResources(ctx context.Context, e *appEntry, spec appli
 // collision exists and not where the other end of it is.
 //
 // Two applications sharing a release name is a misconfiguration and the config
-// loader refuses the case it can see — two chart sources. It cannot see a
-// releaseFile's releases, which are in a repository it has not fetched, so this
-// is the half that covers a set the loader accepted. It is deliberately not a
+// loader refuses the case it can see — two chart or compose sources. It cannot
+// see a releaseFile's releases, which are in a repository it has not fetched, so
+// this is the half that covers a set the loader accepted. It is deliberately not a
 // second refusal: holding a deletion costs an operator a stack they have to
 // remove by hand, and refusing to deploy would break the one legitimate way two
 // applications transiently declare one release — moving it from one to the
 // other, which is two commits and a window in between.
 //
 // Both halves of what an application declares are read. The spec answers for a
-// chart source before it has ever planned, which matters because an application
-// that has not reconciled yet reports no releases and would otherwise protect
-// none of them; the status answers for a releaseFile source, whose releases are
+// chart or compose source before it has ever planned, which matters because an
+// application that has not reconciled yet reports no releases and would
+// otherwise protect none of them; the status answers for a releaseFile source, whose releases are
 // not knowable until it has been rendered. That leaves one gap, and it is the
 // narrow one: a releaseFile application in its very first interval. The app-set
 // loop's own sweep holds for exactly that condition (appset.unreconciled) and
@@ -3096,8 +3096,8 @@ func (r *Reconciler) declaredElsewhere(app string) map[string]string {
 		if name == app {
 			continue
 		}
-		if c := e.spec.Source.Chart; c != nil && c.Release != "" {
-			out[c.Release] = name
+		if release := e.spec.Source.Release(); release != "" {
+			out[release] = name
 		}
 		for _, rel := range e.status.Releases {
 			out[rel.Name] = name

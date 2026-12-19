@@ -73,6 +73,10 @@ func (s Spec) Clone() Spec {
 		chart.Repositories = slices.Clone(s.Source.Chart.Repositories)
 		out.Source.Chart = &chart
 	}
+	if s.Source.Compose != nil {
+		compose := *s.Source.Compose
+		out.Source.Compose = &compose
+	}
 	return out
 }
 
