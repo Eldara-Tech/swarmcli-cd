@@ -69,6 +69,25 @@ type Spec struct {
 	// everything the guards above do about this field, is swarmcli-cd#235.
 	Self bool `json:"self,omitempty" yaml:"self,omitempty"`
 
+	// Adopt lets this application's releases take over, in place, a stack that
+	// is already running under their namespace and that this controller holds no
+	// release record for — one put there by `docker stack deploy`, by another
+	// GitOps tool, or by hand. Without it that deploy is refused, and the remedy
+	// is to remove the stack and let the controller install it, which is an
+	// outage for anything stateful.
+	//
+	// Only a chart source may say it, which the config loader enforces: a release
+	// file names its releases in the repository, where the app set cannot see
+	// which stacks it would be consenting to.
+	//
+	// It is consent to one takeover rather than a standing exemption: the first
+	// deploy writes the release record, and from then on the release is the
+	// controller's like any other and this changes nothing. It lifts no other
+	// refusal — the controller's own stack, its secrets, a release another
+	// application claims — and it is no new privilege: Allow.HostPaths can already
+	// grant the docker socket.
+	Adopt bool `json:"adopt,omitempty" yaml:"adopt,omitempty"`
+
 	// Allow is what this application's charts may reach outside the releases
 	// they install. Absent means nothing, which is the safe reading of a field
 	// nobody wrote.

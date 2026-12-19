@@ -32,7 +32,7 @@ describe('commitURL', () => {
     ['https://github.com/Eldara-Tech/swarmcli-cd.git', `https://github.com/Eldara-Tech/swarmcli-cd/commit/${sha}`],
     // The issue's own repository: a self-hosted GitLab, nested group, which
     // redirects /commit/ to /-/commit/.
-    ['https://gitlab.esix.hu/best-validator/polkadot.git', `https://gitlab.esix.hu/best-validator/polkadot/commit/${sha}`],
+    ['https://gitlab.example.com/acme/deploy.git', `https://gitlab.example.com/acme/deploy/commit/${sha}`],
     ['https://git.example.com:8443/team/app/', `https://git.example.com:8443/team/app/commit/${sha}`],
     ['https://bitbucket.org/team/app.git', `https://bitbucket.org/team/app/commits/${sha}`],
     // Bitbucket Data Center, with GÉANT's public instance's own clone URLs.

@@ -589,6 +589,22 @@ func withAllowedReferences(b charts.Backend, allow application.Allow) charts.Bac
 	return b
 }
 
+// withAdopt scopes a backend to taking over a stack already running under a
+// release's namespace that it holds no record for, for the application that
+// asked to and no other: the backend is shared by every application on the swarm.
+//
+// A backend that does not support the upgrade is left as it is and keeps refusing
+// the takeover — the refusal the application would have had without the field.
+func withAdopt(b charts.Backend, spec application.Spec) charts.Backend {
+	if !spec.Adopt {
+		return b
+	}
+	if ab, ok := b.(capability.Adopt); ok {
+		return ab.WithAdopt()
+	}
+	return b
+}
+
 // withSelfRelease scopes a backend to deploying the stack this controller itself
 // runs as, and gives it somewhere to hand back the write that replaces this
 // process.
@@ -1917,6 +1933,7 @@ func (r *Reconciler) reconcileHeld(ctx context.Context, e *appEntry, spec applic
 	backend = withRegistryAuth(backend, r.registryAuth(spec.Name))
 	backend = withForbiddenSecrets(backend, r.forbidden)
 	backend = withAllowedReferences(backend, spec.Allow)
+	backend = withAdopt(backend, spec)
 	backend = r.withOutOfBandNotifier(ctx, backend, spec)
 	// One sink for the whole pass, not one per deploy. The write that replaces
 	// this controller can be handed back by the apply or by a drift correction —

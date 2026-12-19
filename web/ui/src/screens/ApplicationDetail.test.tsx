@@ -358,13 +358,13 @@ describe('a commit', () => {
   }
 
   it('links each one to its page in the repository, in a new tab', async () => {
-    serve(naming('https://gitlab.esix.hu/best-validator/polkadot.git'))
+    serve(naming('https://gitlab.example.com/acme/deploy.git'))
     render(<App />)
 
     await screen.findByRole('heading', { name: 'edge', level: 1 })
     for (const commit of commits) {
       const link = screen.getByRole('link', { name: commit.slice(0, 7) })
-      expect(link.getAttribute('href')).toBe(`https://gitlab.esix.hu/best-validator/polkadot/commit/${commit}`)
+      expect(link.getAttribute('href')).toBe(`https://gitlab.example.com/acme/deploy/commit/${commit}`)
       expect(link.getAttribute('target')).toBe('_blank')
       expect(link.getAttribute('rel')).toBe('noreferrer')
     }

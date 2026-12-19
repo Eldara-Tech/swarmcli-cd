@@ -137,6 +137,12 @@ type recordingBackend struct {
 	forbidden map[string]struct{}
 	auth      regauth.Resolver
 	allow     application.Allow
+	adopt     bool
+}
+
+func (b recordingBackend) WithAdopt() charts.Backend {
+	b.adopt = true
+	return b
 }
 
 func (b recordingBackend) StackServices(context.Context, string) []charts.ServiceState { return nil }
@@ -395,6 +401,7 @@ func TestReconcileScopesTheBackendItDeploysWith(t *testing.T) {
 
 	edge := spec("edge", true)
 	edge.Allow = application.Allow{HostPaths: []string{"/var/run/docker.sock"}}
+	edge.Adopt = true
 
 	r := New([]application.Spec{edge}, Options{
 		Fetcher:               &fakeFetcher{revision: strings.Repeat("a", 40)},
@@ -423,6 +430,42 @@ func TestReconcileScopesTheBackendItDeploysWith(t *testing.T) {
 	}
 	if !reflect.DeepEqual(rb.allow, edge.Allow) {
 		t.Errorf("allow = %+v, want the application's own %+v", rb.allow, edge.Allow)
+	}
+	if !rb.adopt {
+		t.Error("the application's adopt was not applied to the backend the engine deploys with")
+	}
+}
+
+// Adopt is the consent of the application that wrote it down and of no other:
+// one that did not is deployed through a backend that still refuses a stack it
+// has no record of.
+func TestOnlyAnAdoptingApplicationIsScopedToAdopt(t *testing.T) {
+	var deployed charts.Backend
+	r := New([]application.Spec{spec("edge", true)}, Options{
+		Fetcher:   &fakeFetcher{revision: strings.Repeat("a", 40)},
+		Builder:   &fakeBuilder{},
+		Swarms:    fakeRegistry{backend: recordingBackend{}},
+		NewEngine: func(b charts.Backend) Engine { deployed = b; return &fakeEngine{plans: []*charts.Plan{synced()}} },
+		Log:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Now:       func() time.Time { return time.Unix(0, 0).UTC() },
+	})
+
+	if err := r.Sync(context.Background(), "edge"); err != nil {
+		t.Fatalf("Sync = %v, want nil", err)
+	}
+	if rb, ok := deployed.(recordingBackend); !ok || rb.adopt {
+		t.Errorf("engine was handed %+v, want a backend not scoped to adopt", deployed)
+	}
+}
+
+// A backend that cannot take a stack over is handed on as it is, so it keeps
+// refusing the takeover — the refusal the application would have had without
+// the field — rather than failing the application the way self does.
+func TestAdoptLeavesABackendWithoutTheCapabilityAlone(t *testing.T) {
+	app := spec("edge", true)
+	app.Adopt = true
+	if got := withAdopt(stubBackend{}, app); !reflect.DeepEqual(got, charts.Backend(stubBackend{})) {
+		t.Errorf("withAdopt = %#v, want the backend unchanged", got)
 	}
 }
 
