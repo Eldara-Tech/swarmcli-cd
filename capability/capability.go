@@ -121,6 +121,16 @@ type SelfRelease interface {
 	WithSelfRelease(hold DeferSelf) charts.Backend
 }
 
+// Adopt is the optional interface a backend implements to let one application's
+// releases take over a stack already running under their namespace that the
+// engine holds no release record for.
+//
+// A backend that does not implement it keeps refusing the takeover, which is the
+// safe direction: the deploy fails with the refusal it would have had anyway.
+type Adopt interface {
+	WithAdopt() charts.Backend
+}
+
 // DeferSelf is handed the one write that replaces this controller, for the
 // caller to issue once the pass it belongs to is over.
 //

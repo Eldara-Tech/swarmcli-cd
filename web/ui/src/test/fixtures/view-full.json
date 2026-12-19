@@ -23,6 +23,7 @@
     },
     "registryAuth": "registryAuth",
     "self": true,
+    "adopt": true,
     "allow": {
       "hostPaths": [
         "hostPaths"

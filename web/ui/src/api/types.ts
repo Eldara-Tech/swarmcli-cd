@@ -69,6 +69,12 @@ export interface Spec {
    * application, and on any controller older than the release that added it.
    */
   self?: boolean
+  /**
+   * Take over, in place, a stack already running under the release's namespace
+   * that the controller holds no release record for. Absent unless the app set
+   * says `adopt: true`, and on any controller older than the release that added it.
+   */
+  adopt?: boolean
   /** Always present: `json:"allow"` carries no omitempty, though the yaml tag does. */
   allow: Allow
   destination: Destination

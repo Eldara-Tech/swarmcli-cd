@@ -482,6 +482,58 @@ controller's stack is left standing, with a warning every sweep saying so.
 **It does not bootstrap.** The controller still has to be deployed once by
 `docker stack deploy`. `self` maintains it; it does not install it.
 
+### `adopt` (optional)
+
+```yaml
+- name: postgres-ha
+  adopt: true
+  source:
+    repoURL: https://github.com/your-org/apps.git
+    revision: main
+    chart:
+      path: ./charts/postgres-ha
+```
+
+Takes over, **in place**, a stack that is already running under the release's
+namespace and that this controller has no release record for — one put there
+by `docker stack deploy`, by another GitOps tool, or by hand. Off unless
+written.
+
+Without it that deploy is [refused](concepts.md#what-a-release-name-may-claim), and the
+remedy is to remove the stack and let the controller install it. For a
+database, a validator or anything else stateful, that removal is an outage.
+With it, the first sync writes the release's services over the running ones,
+and logs once at `warn`, naming the release and the services it adopted.
+Swarm updates a service in place, and stops the old task before starting the
+new one unless the service's `update_config.order` says otherwise, so at no
+point do two copies run.
+
+It is consent to **one** takeover, not a standing exemption. That first deploy
+ends with the engine writing the release record, and from then on the release
+is this controller's like any other: the field changes nothing, and can stay or
+go. Nothing else is lifted — the controller's own stack, its secrets, and a
+release another application claims are refused exactly as before.
+
+What it costs is the same thing that makes the default refuse: **the release
+becomes the unit an uninstall and a prune act on**. Everything under the
+namespace is the release's from then on — a service still running there that
+the chart does not declare included. So before you commit:
+
+- **Name the release after the stack**, which the default does when the
+  application is named after it. A different name is a new stack beside the
+  old one, which is the copy-running-twice case this exists to avoid.
+- **Make the chart describe what is running.** Anything it does not express is
+  dropped on the first apply, as for [`self`](#what-the-first-sync-does).
+  `syncPolicy.automated: false` plus `swarmcli-cd app diff` shows what that
+  apply will write before you `app sync` it.
+- **Stop the other tool first.** Whatever deployed the stack will keep
+  deploying it, and two controllers applying over each other is a fight
+  neither reports.
+
+As with `self`, a controller older than the release that added `adopt:` refuses
+the whole file the moment the key appears, so upgrade the controller before you
+commit the entry.
+
 ### `allow` (optional)
 
 ```yaml
@@ -1539,7 +1591,8 @@ A [directory of files](#a-directory-of-files) invites per-team ownership, with a
 `CODEOWNERS` entry per file. Know what that hands a team: its approval alone then
 covers everything an application entry can say, which includes `allow` (a host
 path can grant the docker socket itself), `self` (which hands a chart the
-controller's own secrets, admin token included) and `registryAuth` (any registry
+controller's own secrets, admin token included), `adopt` (which writes over a
+stack the controller did not install) and `registryAuth` (any registry
 credential the controller mounts). On GitHub the last `CODEOWNERS` pattern that
 matches a file is the one that counts, and an approval from any one of its owners
 satisfies it, so an entry for a team's file takes the platform team out of that

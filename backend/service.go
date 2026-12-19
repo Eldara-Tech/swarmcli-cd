@@ -88,6 +88,10 @@ type Backend struct {
 	// last, so a copy that could not hand it back must not have them.
 	selfRelease bool
 	holdSelf    capability.DeferSelf
+	// adopt marks this copy as deploying for an application that consented to
+	// taking over a stack it holds no release record for. Set per application by
+	// WithAdopt; see rejectForeignNamespace.
+	adopt bool
 	// self is what Swarm reports it has mounted into this controller, read from
 	// its own service spec on the first deploy that needs it. It covers the
 	// controller's configs, which have no /run/secrets equivalent to list, and
@@ -278,9 +282,22 @@ func (b *Backend) stackServices(ctx context.Context, namespace string) (map[stri
 // harmless service names and only then grows a service named like one already
 // there.
 //
-// An operator who really means to bring an existing stack under GitOps removes
-// it first and lets the controller install it — which is a decision they make,
-// visible in what the deploy does, rather than a spec silently overwritten.
+// An operator who really means to bring an existing stack under GitOps either
+// removes it first and lets the controller install it, or marks the application
+// `adopt: true` — either way a decision they make, visible in the app set or in
+// what the deploy does, rather than a spec silently overwritten.
+//
+// # Adopting one on purpose
+//
+// Removing first is an outage, and for a database or a validator an outage is
+// the thing GitOps was meant to avoid. So an application that says `adopt: true`
+// takes the stack over in place: the third case above goes through, with a
+// warning naming what was written over. That is consent the app set gives, not a
+// claim a chart makes — the field is the application's, and the app set already
+// grants the docker socket through allow.hostPaths. It is one takeover, not a
+// standing exemption: the deploy it lets through ends with the engine writing the
+// release record, and from then on the second case applies and the field changes
+// nothing. Everything else stays refused, the controller's own stack included.
 //
 // # The one stack that cannot be removed first
 //
@@ -314,11 +331,18 @@ func (b *Backend) rejectForeignNamespace(ctx context.Context, namespace string, 
 		names = append(names, name)
 	}
 	sort.Strings(names)
+	if b.adopt {
+		b.log.Warn("adopting a stack this controller has no release record for: its services are written over in "+
+			"place, and from this deploy on the release is what an uninstall and a prune act on",
+			"release", namespace, "services", strings.Join(names, ", "))
+		return nil
+	}
 	return fmt.Errorf("refusing to deploy release '%s': %s already run under its stack namespace and this "+
 		"controller has no release record for it, so they were deployed by something else — a `docker stack "+
 		"deploy`, another tool, or the controller's own stack — and this release would write its services "+
-		"over them. Give the release a name of its own, or remove that stack first if it is meant to be "+
-		"managed from here", namespace, strings.Join(names, ", "))
+		"over them. Give the release a name of its own, remove that stack first if it is meant to be "+
+		"managed from here, or set `adopt: true` on the application to take it over in place",
+		namespace, strings.Join(names, ", "))
 }
 
 // isReleaseRecord reports whether a config's labels mark it as a release record:
