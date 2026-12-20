@@ -1164,6 +1164,16 @@ thead th {
   font-size: 0.6rem;
 }
 
+/* The controller's version, top right of the operator row. */
+.rail-version {
+  align-self: flex-start;
+  color: var(--ink-muted);
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  margin-left: auto;
+}
+
 .rail-foot {
   border-top: 1px solid var(--edge);
   padding: 0.75rem 1rem;
@@ -3018,7 +3028,8 @@ select:focus-visible,
      .visually-hidden above. */
   .brand-text,
   .nav-label,
-  .rail-user-meta {
+  .rail-user-meta,
+  .rail-version {
     border: 0;
     clip-path: inset(50%);
     height: 1px;

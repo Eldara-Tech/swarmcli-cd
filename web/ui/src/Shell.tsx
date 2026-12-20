@@ -3,7 +3,7 @@
 
 import { Link, NavLink, Outlet } from 'react-router'
 
-import { signOutPath, useFeature, useSession } from './api/discovery'
+import { signOutPath, useCapabilities, useFeature, useSession } from './api/discovery'
 import { useEventStream } from './api/useEventStream'
 import { clearSession } from './auth/session'
 import { useUsername } from './auth/useToken'
@@ -95,7 +95,8 @@ function RailLink({ to, end, icon, label }: { to: string; end?: boolean; icon: I
  * signed in with. A token stored without one is the single admin the token is,
  * so it is labelled as that rather than left blank. Both
  * cases render the same element, which is what keeps the free shell's DOM
- * identical whether or not a capability document was read.
+ * identical whether or not a capability document was read — bar the version
+ * beside it, for the reason ControllerVersion gives.
  */
 function OperatorBadge() {
   const session = useSession()
@@ -111,7 +112,29 @@ function OperatorBadge() {
         </span>
         <span className="rail-user-sub label-caps">{session === undefined ? 'Token auth' : 'SSO session'}</span>
       </div>
+      <ControllerVersion />
     </div>
+  )
+}
+
+/**
+ * The controller's own version, at the right of the operator row (#381).
+ *
+ * Nothing is drawn when the capability document carries none: a subject not
+ * granted `controller` is sent an empty one (api/discovery.go withholds it with
+ * the licence), and a controller with no capability endpoint sends no document.
+ * That makes this the one thing the free shell shows and a Phase B controller
+ * cannot, and it stays because it is a fact about the build rather than a
+ * control — capabilities.test.tsx cuts it out of #178's comparison by name.
+ */
+function ControllerVersion() {
+  const version = useCapabilities().data?.version
+  if (version === undefined || version === '') return null
+  return (
+    <span className="rail-version" data-testid="controller-version">
+      <span className="visually-hidden">Controller version </span>
+      {/^\d/.test(version) ? `v${version}` : version}
+    </span>
   )
 }
 
