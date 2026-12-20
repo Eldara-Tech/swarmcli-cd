@@ -88,16 +88,23 @@ async function settled(): Promise<void> {
   })
 }
 
-/** Renders the signed-in application against one capability document and returns its DOM. */
-async function snapshot(capabilities: () => Response): Promise<string> {
+/**
+ * Renders the signed-in application against one capability document and returns
+ * its DOM, with the controller's version cut out and returned on its own — see
+ * the free-build test for why that one element is set aside.
+ */
+async function snapshot(capabilities: () => Response): Promise<{ html: string; version: string | null }> {
   queryClient.clear()
   serve(capabilities)
   render(<App />)
   await settled()
-  const html = document.body.innerHTML
+  // Cut from a copy, so React still unmounts the tree it rendered.
+  const body = document.body.cloneNode(true) as HTMLElement
+  const version = body.querySelector('[data-testid="controller-version"]')
+  version?.remove()
   cleanup()
   vi.unstubAllGlobals()
-  return html
+  return { html: body.innerHTML, version: version?.textContent ?? null }
 }
 
 beforeEach(() => {
@@ -120,10 +127,15 @@ describe('the free build', () => {
     // all-false document, which is what makes the plumbing invisible.
     const phaseB = await snapshot(() => json(404, { error: 'not found' }))
 
-    expect(free).toBe(phaseB)
+    expect(free.html).toBe(phaseB.html)
     // Guards the guard: a comparison of two empty strings would pass and prove
     // nothing at all.
-    expect(free).toContain('application-count')
+    expect(free.html).toContain('application-count')
+    // The one difference allowed (#381). The version is a fact about the build
+    // rather than a control, and only a controller with the document can say it.
+    // Asserted by value, so the cut above cannot quietly be cutting nothing.
+    expect(free.version).toBe('Controller version v1.2.0')
+    expect(phaseB.version).toBeNull()
   })
 
   it('carries no licensed control', async () => {
@@ -188,6 +200,30 @@ describe('the licensed shells', () => {
 
     expect(screen.getByRole('link', { name: 'Projects' })).toBeDefined()
     expect(screen.queryByRole('columnheader', { name: 'Swarm' })).toBeNull()
+  })
+})
+
+describe('the controller version', () => {
+  async function shown(version: string): Promise<string | null> {
+    serve(() => json(200, { ...communityCapabilities, version }))
+    render(<App />)
+    await settled()
+    return screen.queryByTestId('controller-version')?.textContent ?? null
+  }
+
+  it('names a release with a v', async () => {
+    expect(await shown('1.8.0-rc1')).toBe('Controller version v1.8.0-rc1')
+  })
+
+  it('prints an unstamped build as it stands', async () => {
+    expect(await shown('dev')).toBe('Controller version dev')
+  })
+
+  // api/discovery.go sends "" to a subject not granted `controller`, the gate it
+  // shares with the licence, and an empty chip would be a control with nothing
+  // to say.
+  it('draws nothing for a subject the version is withheld from', async () => {
+    expect(await shown('')).toBeNull()
   })
 })
 
