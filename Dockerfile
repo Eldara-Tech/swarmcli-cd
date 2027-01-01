@@ -46,7 +46,7 @@ RUN CE=$(awk '{for (i = 1; i <= NF; i++) if ($i ~ /^github\.com\/Eldara-Tech\/sw
       -X ${CE}/charts.engineVersion=${ENGINE}" \
       -o /swarmcli-cd ./cmd/swarmcli-cd
 
-FROM alpine:3.24
+FROM alpine:3.25
 # ca-certificates only: the controller clones over HTTPS and pulls chart
 # repository indexes, and an image without them fails at the first fetch with a
 # certificate error that looks like a repository problem.
